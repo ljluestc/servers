@@ -123,6 +123,17 @@ export async function validatePath(requestedPath: string): Promise<string> {
     // Security: For new files that don't exist yet, verify parent directory
     // This ensures we can't create files in unauthorized locations
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      // Some platforms can report ENOENT from realpath() for nested paths in
+      // symlinked directories even when the path itself exists.
+      // If direct lstat() succeeds, treat the path as valid and continue.
+      try {
+        await fs.lstat(absolute);
+        return absolute;
+      } catch (statError) {
+        if ((statError as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw statError;
+        }
+      }
       const parentDir = path.dirname(absolute);
       try {
         const realParentPath = await fs.realpath(parentDir);
@@ -131,8 +142,11 @@ export async function validatePath(requestedPath: string): Promise<string> {
           throw new Error(`Access denied - parent directory outside allowed directories: ${realParentPath} not in ${allowedDirectories.join(', ')}`);
         }
         return absolute;
-      } catch {
-        throw new Error(`Parent directory does not exist: ${parentDir}`);
+      } catch (parentError) {
+        if ((parentError as NodeJS.ErrnoException).code === 'ENOENT') {
+          throw new Error(`Parent directory does not exist: ${parentDir}`);
+        }
+        throw parentError;
       }
     }
     throw error;

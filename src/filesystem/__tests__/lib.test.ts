@@ -180,12 +180,28 @@ describe('Lib Functions', () => {
         const enoentError = new Error('ENOENT') as NodeJS.ErrnoException;
         enoentError.code = 'ENOENT';
         
+        mockFs.lstat.mockRejectedValueOnce(enoentError);
         mockFs.realpath
           .mockRejectedValueOnce(enoentError)
           .mockResolvedValueOnce(parentPath);
         
         const result = await validatePath(newFilePath);
         expect(result).toBe(path.resolve(newFilePath));
+      });
+
+      it('allows existing paths when realpath returns ENOENT', async () => {
+        const existingPath = process.platform === 'win32'
+          ? 'C:\\Users\\test\\symlinked\\src'
+          : '/home/user/symlinked/src';
+
+        const enoentError = new Error('ENOENT') as NodeJS.ErrnoException;
+        enoentError.code = 'ENOENT';
+
+        mockFs.realpath.mockRejectedValueOnce(enoentError);
+        mockFs.lstat.mockResolvedValueOnce({ isDirectory: () => true } as any);
+
+        const result = await validatePath(existingPath);
+        expect(result).toBe(path.resolve(existingPath));
       });
 
       it('rejects when parent directory does not exist', async () => {
@@ -197,12 +213,33 @@ describe('Lib Functions', () => {
         const enoentError2 = new Error('ENOENT') as NodeJS.ErrnoException;
         enoentError2.code = 'ENOENT';
         
+        mockFs.lstat.mockRejectedValueOnce(enoentError1);
         mockFs.realpath
           .mockRejectedValueOnce(enoentError1)
           .mockRejectedValueOnce(enoentError2);
         
         await expect(validatePath(newFilePath))
           .rejects.toThrow('Parent directory does not exist');
+      });
+
+      it('does not mask parent access-denied errors as missing parent', async () => {
+        const newFilePath = process.platform === 'win32'
+          ? 'C:\\Users\\test\\symlinked\\newfile.txt'
+          : '/home/user/symlinked/newfile.txt';
+        const resolvedParentPath = process.platform === 'win32'
+          ? 'D:\\outside\\symlink-target'
+          : '/outside/symlink-target';
+
+        const enoentError = new Error('ENOENT') as NodeJS.ErrnoException;
+        enoentError.code = 'ENOENT';
+
+        mockFs.realpath
+          .mockRejectedValueOnce(enoentError)
+          .mockResolvedValueOnce(resolvedParentPath);
+        mockFs.lstat.mockRejectedValueOnce(enoentError);
+
+        await expect(validatePath(newFilePath))
+          .rejects.toThrow('Access denied - parent directory outside allowed directories');
       });
 
       it('resolves relative paths against allowed directories instead of process.cwd()', async () => {
