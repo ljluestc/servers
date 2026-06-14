@@ -308,6 +308,30 @@ describe('Lib Functions', () => {
         
         expect(mockFs.writeFile).toHaveBeenCalledWith('/test/file.txt', 'new content', { encoding: "utf-8", flag: 'wx' });
       });
+
+      it('trims trailing whitespace by default', async () => {
+        mockFs.writeFile.mockResolvedValueOnce(undefined);
+
+        await writeFileContent('/test/file.txt', 'line1  \nline2\t\nline3');
+
+        expect(mockFs.writeFile).toHaveBeenCalledWith(
+          '/test/file.txt',
+          'line1\nline2\nline3',
+          { encoding: "utf-8", flag: 'wx' }
+        );
+      });
+
+      it('preserves trailing whitespace when trimming is disabled', async () => {
+        mockFs.writeFile.mockResolvedValueOnce(undefined);
+
+        await writeFileContent('/test/file.txt', 'line1  \nline2\t\nline3', false);
+
+        expect(mockFs.writeFile).toHaveBeenCalledWith(
+          '/test/file.txt',
+          'line1  \nline2\t\nline3',
+          { encoding: "utf-8", flag: 'wx' }
+        );
+      });
     });
 
   });
@@ -588,6 +612,42 @@ describe('Lib Functions', () => {
         expect(mockFs.rename).toHaveBeenCalledWith(
           expect.stringMatching(/\/test\/file\.txt\.[a-f0-9]+\.tmp$/),
           '/test/file.txt'
+        );
+      });
+
+      it('trims trailing whitespace in edited output by default', async () => {
+        mockFs.readFile.mockResolvedValue('line1\nline2\nline3\n');
+
+        const edits = [
+          { oldText: 'line2', newText: 'modified line2   ' }
+        ];
+
+        mockFs.rename.mockResolvedValueOnce(undefined);
+
+        await applyFileEdits('/test/file.txt', edits, false);
+
+        expect(mockFs.writeFile).toHaveBeenCalledWith(
+          expect.stringMatching(/\/test\/file\.txt\.[a-f0-9]+\.tmp$/),
+          'line1\nmodified line2\nline3\n',
+          'utf-8'
+        );
+      });
+
+      it('preserves trailing whitespace in edited output when trimming is disabled', async () => {
+        mockFs.readFile.mockResolvedValue('line1\nline2\nline3\n');
+
+        const edits = [
+          { oldText: 'line2', newText: 'modified line2   ' }
+        ];
+
+        mockFs.rename.mockResolvedValueOnce(undefined);
+
+        await applyFileEdits('/test/file.txt', edits, false, false);
+
+        expect(mockFs.writeFile).toHaveBeenCalledWith(
+          expect.stringMatching(/\/test\/file\.txt\.[a-f0-9]+\.tmp$/),
+          'line1\nmodified line2   \nline3\n',
+          'utf-8'
         );
       });
     });

@@ -57,6 +57,10 @@ export function normalizeLineEndings(text: string): string {
   return text.replace(/\r\n/g, '\n');
 }
 
+function trimTrailingWhitespaceInContent(text: string): string {
+  return text.replace(/[ \t]+$/gm, '');
+}
+
 export function createUnifiedDiff(originalContent: string, newContent: string, filepath: string = 'file'): string {
   // Ensure consistent line endings for diff
   const normalizedOriginal = normalizeLineEndings(originalContent);
@@ -158,11 +162,16 @@ export async function readFileContent(filePath: string, encoding: string = 'utf-
   return await fs.readFile(filePath, encoding as BufferEncoding);
 }
 
-export async function writeFileContent(filePath: string, content: string): Promise<void> {
+export async function writeFileContent(
+  filePath: string,
+  content: string,
+  trimTrailingWhitespace: boolean = true
+): Promise<void> {
+  const finalContent = trimTrailingWhitespace ? trimTrailingWhitespaceInContent(content) : content;
   try {
     // Security: 'wx' flag ensures exclusive creation - fails if file/symlink exists,
     // preventing writes through pre-existing symlinks
-    await fs.writeFile(filePath, content, { encoding: "utf-8", flag: 'wx' });
+    await fs.writeFile(filePath, finalContent, { encoding: "utf-8", flag: 'wx' });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
       // Security: Use atomic rename to prevent race conditions where symlinks
@@ -170,7 +179,7 @@ export async function writeFileContent(filePath: string, content: string): Promi
       // replace the target file atomically and don't follow symlinks.
       const tempPath = `${filePath}.${randomBytes(16).toString('hex')}.tmp`;
       try {
-        await fs.writeFile(tempPath, content, 'utf-8');
+        await fs.writeFile(tempPath, finalContent, 'utf-8');
         await fs.rename(tempPath, filePath);
       } catch (renameError) {
         try {
@@ -194,7 +203,8 @@ interface FileEdit {
 export async function applyFileEdits(
   filePath: string,
   edits: FileEdit[],
-  dryRun: boolean = false
+  dryRun: boolean = false,
+  trimTrailingWhitespace: boolean = true
 ): Promise<string> {
   // Read file content and normalize line endings
   const content = normalizeLineEndings(await fs.readFile(filePath, 'utf-8'));
@@ -252,8 +262,12 @@ export async function applyFileEdits(
     }
   }
 
+  const finalContent = trimTrailingWhitespace
+    ? trimTrailingWhitespaceInContent(modifiedContent)
+    : modifiedContent;
+
   // Create unified diff
-  const diff = createUnifiedDiff(content, modifiedContent, filePath);
+  const diff = createUnifiedDiff(content, finalContent, filePath);
 
   // Format diff with appropriate number of backticks
   let numBackticks = 3;
@@ -268,7 +282,7 @@ export async function applyFileEdits(
     // replace the target file atomically and don't follow symlinks.
     const tempPath = `${filePath}.${randomBytes(16).toString('hex')}.tmp`;
     try {
-      await fs.writeFile(tempPath, modifiedContent, 'utf-8');
+      await fs.writeFile(tempPath, finalContent, 'utf-8');
       await fs.rename(tempPath, filePath);
     } catch (error) {
       try {

@@ -113,6 +113,7 @@ const ReadMultipleFilesArgsSchema = z.object({
 const WriteFileArgsSchema = z.object({
   path: z.string(),
   content: z.string(),
+  trimTrailingWhitespace: z.boolean().default(true).describe('Trim trailing spaces and tabs from each line before writing')
 });
 
 const EditOperation = z.object({
@@ -123,7 +124,8 @@ const EditOperation = z.object({
 const EditFileArgsSchema = z.object({
   path: z.string(),
   edits: z.array(EditOperation),
-  dryRun: z.boolean().default(false).describe('Preview changes using git-style diff format')
+  dryRun: z.boolean().default(false).describe('Preview changes using git-style diff format'),
+  trimTrailingWhitespace: z.boolean().default(true).describe('Trim trailing spaces and tabs from each line in final edited content')
 });
 
 const CreateDirectoryArgsSchema = z.object({
@@ -346,14 +348,15 @@ server.registerTool(
       "Handles text content with proper encoding. Only works within allowed directories.",
     inputSchema: {
       path: z.string(),
-      content: z.string()
+      content: z.string(),
+      trimTrailingWhitespace: z.boolean().default(true).describe('Trim trailing spaces and tabs from each line before writing')
     },
     outputSchema: { content: z.string() },
     annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: true }
   },
   async (args: z.infer<typeof WriteFileArgsSchema>) => {
     const validPath = await validatePath(args.path);
-    await writeFileContent(validPath, args.content);
+    await writeFileContent(validPath, args.content, args.trimTrailingWhitespace);
     const text = `Successfully wrote to ${args.path}`;
     return {
       content: [{ type: "text" as const, text }],
@@ -376,14 +379,15 @@ server.registerTool(
         oldText: z.string().describe("Text to search for - must match exactly"),
         newText: z.string().describe("Text to replace with")
       })),
-      dryRun: z.boolean().default(false).describe("Preview changes using git-style diff format")
+      dryRun: z.boolean().default(false).describe("Preview changes using git-style diff format"),
+      trimTrailingWhitespace: z.boolean().default(true).describe("Trim trailing spaces and tabs from each line in final edited content")
     },
     outputSchema: { content: z.string() },
     annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: true }
   },
   async (args: z.infer<typeof EditFileArgsSchema>) => {
     const validPath = await validatePath(args.path);
-    const result = await applyFileEdits(validPath, args.edits, args.dryRun);
+    const result = await applyFileEdits(validPath, args.edits, args.dryRun, args.trimTrailingWhitespace);
     return {
       content: [{ type: "text" as const, text: result }],
       structuredContent: { content: result }

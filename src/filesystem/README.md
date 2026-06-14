@@ -91,6 +91,7 @@ The server's directory access control follows this flow:
   - Inputs:
     - `path` (string): File location
     - `content` (string): File content
+    - `trimTrailingWhitespace` (boolean, optional, default: true): Remove trailing spaces/tabs from each line before writing
 
 - **edit_file**
   - Make selective edits using advanced pattern matching and formatting
@@ -107,6 +108,7 @@ The server's directory access control follows this flow:
       - `oldText` (string): Text to search for (can be substring)
       - `newText` (string): Text to replace with
     - `dryRun` (boolean): Preview changes without applying (default: false)
+    - `trimTrailingWhitespace` (boolean, optional, default: true): Remove trailing spaces/tabs from each line in final edited content
   - Returns detailed diff and match information for dry runs, otherwise applies changes
   - Best Practice: Always use dryRun first to preview changes before applying them
 
