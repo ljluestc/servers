@@ -10,8 +10,23 @@ from mcp_server_fetch.server import (
     check_may_autonomously_fetch_url,
     fetch_url,
     DEFAULT_USER_AGENT_AUTONOMOUS,
+    get_fetch_tool,
 )
 
+
+class TestToolMetadata:
+    """Tests for tool metadata and permission hints."""
+
+    def test_fetch_tool_exposes_permission_annotations(self):
+        """Fetch tool should advertise read-only permission hints for clients."""
+        tool = get_fetch_tool()
+
+        assert tool.name == "fetch"
+        assert tool.annotations is not None
+        assert tool.annotations.readOnlyHint is True
+        assert tool.annotations.destructiveHint is False
+        assert tool.annotations.idempotentHint is True
+        assert tool.annotations.openWorldHint is True
 
 class TestGetRobotsTxtUrl:
     """Tests for get_robots_txt_url function."""
