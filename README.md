@@ -133,6 +133,27 @@ Additional examples of using the Claude Desktop as an MCP client might look like
 
 On Windows, apply the same wrapper to each `npx`-based entry above by changing `"command"` to `"cmd"` and prepending `"/c", "npx"` to the existing `args`. Leave `uvx` entries unchanged.
 
+### Standardized installation and deployment pattern
+
+To reduce setup friction across clients and servers, follow this baseline pattern:
+
+1. Discover a server in the [MCP Registry](https://registry.modelcontextprotocol.io/).
+2. Add one `mcpServers.<name>` entry with:
+   - `command` (runtime executable)
+   - `args` (package/module name plus server arguments)
+   - optional `env` (tokens, endpoints, or feature flags)
+3. Prefer ecosystem-default launchers:
+   - Node.js: `npx -y <package>`
+   - Python: `uvx <package>` (or `pip install` + `python -m <module>`)
+   - Containers: `docker run --rm -i ...`
+4. Keep secrets in `env` fields (or your client secret store), not in plaintext prompts.
+
+This keeps deployments consistent while still allowing server-specific arguments.
+
+### Visual local installation and management tools
+
+If you want a local visual installer/manager experience, see [ADDITIONAL.md](ADDITIONAL.md#-local-installation-and-management-tools-visual) for maintained community options.
+
 ## 🛠️ Creating Your Own Server
 
 Interested in creating your own MCP server? Visit the official documentation at [modelcontextprotocol.io](https://modelcontextprotocol.io/introduction) for comprehensive guides, best practices, and technical details on implementing MCP servers.

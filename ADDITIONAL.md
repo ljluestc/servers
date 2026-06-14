@@ -42,6 +42,17 @@ This is a curated collection of community-built frameworks and resources that si
 * **[PHP MCP Client](https://github.com/php-mcp/client)** - Core PHP implementation for the Model Context Protocol (MCP) Client
 * **[Runbear](https://runbear.io/solutions/integrations/slack/mcp)** - No-code MCP client for team chat platforms, such as Slack, Microsoft Teams, and Discord.
 
+## 🧰 Local installation and management tools (visual)
+
+These tools provide a visual local experience for installing, configuring, and managing MCP servers:
+
+- **[mcp-dockmaster](https://mcp-dockmaster.com)** - Open-sourced UI to install and manage MCP servers on Windows, Linux, and macOS.
+- **[MCP Linker](https://github.com/milisp/mcp-linker)** - Cross-platform GUI for one-click MCP setup and management across clients.
+- **[mcp-manager](https://github.com/zueai/mcp-manager)** - Web UI for installing and managing MCP servers for Claude Desktop.
+- **[MCP Router](https://mcp-router.net)** - Desktop app that simplifies MCP management with app auth and logs.
+- **[MCPHub Desktop](https://github.com/Jeamee/MCPHub-Desktop)** - Open-source desktop app for discovering, installing, and managing MCP servers.
+- **[Toolbase](https://gettoolbase.ai)** - Desktop app for installing/managing MCP servers and tools.
+
 ## 📚 Resources
 
 - **[A2A-MCP Java Bridge](https://github.com/vishalmysore/a2ajava)** - A2AJava brings powerful A2A-MCP integration directly into your Java applications. It enables developers to annotate standard Java methods and instantly expose them as MCP Server, A2A-discoverable actions — with no boilerplate or service registration overhead.
