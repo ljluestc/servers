@@ -21,6 +21,13 @@ Specify Allowed directories when starting the server:
 mcp-server-filesystem /path/to/dir1 /path/to/dir2
 ```
 
+Append `:ro` to a directory path to make it read-only. Read-only directories allow read operations (read_file, list_directory, etc.) but block write operations (write_file, edit_file, create_directory, move_file).
+```bash
+mcp-server-filesystem /path/to/writable /path/to/readonly:ro
+```
+
+If a path falls within both a read-only and a read-write directory, the read-write directory takes precedence.
+
 ### Method 2: MCP Roots (Recommended)
 MCP clients that support [Roots](https://modelcontextprotocol.io/docs/learn/client-concepts#roots) can dynamically update the Allowed directories. 
 
@@ -250,6 +257,24 @@ Note: all directories must be mounted to `/projects` by default.
 }
 ```
 
+To make a directory read-only, append `:ro` to the path:
+
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/Users/username/Desktop",
+        "/path/to/readonly/dir:ro"
+      ]
+    }
+  }
+}
+```
+
 On Windows, use `cmd /c` to launch `npx`:
 
 ```json
@@ -322,6 +347,24 @@ Note: all directories must be mounted to `/projects` by default.
         "-y",
         "@modelcontextprotocol/server-filesystem",
         "${workspaceFolder}"
+      ]
+    }
+  }
+}
+```
+
+To make a directory read-only, append `:ro` to the path:
+
+```json
+{
+  "servers": {
+    "filesystem": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "${workspaceFolder}",
+        "/path/to/readonly/dir:ro"
       ]
     }
   }

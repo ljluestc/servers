@@ -18,6 +18,7 @@ import {
   // Function imports
   formatSize,
   validatePath,
+  validateWritePath,
   getFileStats,
   readFileContent,
   writeFileContent,
@@ -26,27 +27,42 @@ import {
   tailFile,
   headFile,
   setAllowedDirectories,
+  setReadOnlyDirectories,
 } from './lib.js';
 
 // Command line argument parsing
 const args = process.argv.slice(2);
 if (args.length === 0) {
-  console.error("Usage: mcp-server-filesystem [allowed-directory] [additional-directories...]");
+  console.error("Usage: mcp-server-filesystem [allowed-directory[:ro]] [additional-directories...]");
   console.error("Note: Allowed directories can be provided via:");
   console.error("  1. Command-line arguments (shown above)");
   console.error("  2. MCP roots protocol (if client supports it)");
   console.error("At least one directory must be provided by EITHER method for the server to operate.");
+  console.error("");
+  console.error("Append :ro to a directory path to make it read-only (e.g., /path/to/dir:ro).");
+  console.error("Read-only directories allow read operations but block write operations.");
 }
+
+// Parse :ro suffix from CLI args to identify read-only directories
+const readOnlyArgs = new Set<string>();
+const parsedArgs = args.map((arg) => {
+  if (arg.endsWith(':ro')) {
+    const dirPath = arg.slice(0, -3);
+    readOnlyArgs.add(dirPath);
+    return dirPath;
+  }
+  return arg;
+});
 
 // Store allowed directories in normalized and resolved form
 // We store BOTH the original path AND the resolved path to handle symlinks correctly
 // This fixes the macOS /tmp -> /private/tmp symlink issue where users specify /tmp
 // but the resolved path is /private/tmp
 let allowedDirectories = (await Promise.all(
-  args.map(async (dir) => {
+  parsedArgs.map(async (dir) => {
     const expanded = expandHome(dir);
     const absolute = path.resolve(expanded);
-    const normalizedOriginal = normalizePath(absolute);
+    const normalized_original = normalizePath(absolute);
     try {
       // Security: Resolve symlinks in allowed directories during startup
       // This ensures we know the real paths and can validate against them later
@@ -54,16 +70,37 @@ let allowedDirectories = (await Promise.all(
       const normalizedResolved = normalizePath(resolved);
       // Return both original and resolved paths if they differ
       // This allows matching against either /tmp or /private/tmp on macOS
-      if (normalizedOriginal !== normalizedResolved) {
-        return [normalizedOriginal, normalizedResolved];
+      if (normalized_original !== normalizedResolved) {
+        return [normalized_original, normalizedResolved];
       }
       return [normalizedResolved];
     } catch (error) {
       // If we can't resolve (doesn't exist), use the normalized absolute path
       // This allows configuring allowed dirs that will be created later
-      return [normalizedOriginal];
+      return [normalized_original];
     }
   })
+)).flat();
+
+// Build the read-only directories list with the same normalization/resolution
+let readOnlyDirectories = (await Promise.all(
+  parsedArgs
+    .filter((dir) => readOnlyArgs.has(dir))
+    .map(async (dir) => {
+      const expanded = expandHome(dir);
+      const absolute = path.resolve(expanded);
+      const normalized_original = normalizePath(absolute);
+      try {
+        const resolved = await fs.realpath(absolute);
+        const normalizedResolved = normalizePath(resolved);
+        if (normalized_original !== normalizedResolved) {
+          return [normalized_original, normalizedResolved];
+        }
+        return [normalizedResolved];
+      } catch (error) {
+        return [normalized_original];
+      }
+    })
 )).flat();
 
 // Filter to only accessible directories, warn about inaccessible ones
@@ -89,8 +126,12 @@ if (accessibleDirectories.length === 0 && allowedDirectories.length > 0) {
 
 allowedDirectories = accessibleDirectories;
 
-// Initialize the global allowedDirectories in lib.ts
+// Filter read-only directories to only those that are accessible
+readOnlyDirectories = readOnlyDirectories.filter(dir => accessibleDirectories.includes(dir));
+
+// Initialize the global allowedDirectories and readOnlyDirectories in lib.ts
 setAllowedDirectories(allowedDirectories);
+setReadOnlyDirectories(readOnlyDirectories);
 
 // Schema definitions
 const ReadTextFileArgsSchema = z.object({
@@ -352,7 +393,7 @@ server.registerTool(
     annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: true }
   },
   async (args: z.infer<typeof WriteFileArgsSchema>) => {
-    const validPath = await validatePath(args.path);
+    const validPath = await validateWritePath(args.path);
     await writeFileContent(validPath, args.content);
     const text = `Successfully wrote to ${args.path}`;
     return {
@@ -382,7 +423,7 @@ server.registerTool(
     annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: true }
   },
   async (args: z.infer<typeof EditFileArgsSchema>) => {
-    const validPath = await validatePath(args.path);
+    const validPath = await validateWritePath(args.path);
     const result = await applyFileEdits(validPath, args.edits, args.dryRun);
     return {
       content: [{ type: "text" as const, text: result }],
@@ -407,7 +448,7 @@ server.registerTool(
     annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false }
   },
   async (args: z.infer<typeof CreateDirectoryArgsSchema>) => {
-    const validPath = await validatePath(args.path);
+    const validPath = await validateWritePath(args.path);
     await fs.mkdir(validPath, { recursive: true });
     const text = `Successfully created directory ${args.path}`;
     return {
@@ -612,7 +653,7 @@ server.registerTool(
   },
   async (args: z.infer<typeof MoveFileArgsSchema>) => {
     const validSourcePath = await validatePath(args.source);
-    const validDestPath = await validatePath(args.destination);
+    const validDestPath = await validateWritePath(args.destination);
     await fs.rename(validSourcePath, validDestPath);
     const text = `Successfully moved ${args.source} to ${args.destination}`;
     const contentBlock = { type: "text" as const, text };
@@ -694,7 +735,13 @@ server.registerTool(
     annotations: { readOnlyHint: true }
   },
   async () => {
-    const text = `Allowed directories:\n${allowedDirectories.join('\n')}`;
+    const lines = allowedDirectories.map(dir => {
+      if (readOnlyDirectories.includes(dir)) {
+        return `${dir} [read-only]`;
+      }
+      return dir;
+    });
+    const text = `Allowed directories:\n${lines.join('\n')}`;
     return {
       content: [{ type: "text" as const, text }],
       structuredContent: { content: text }

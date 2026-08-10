@@ -9,7 +9,9 @@ import {
   createUnifiedDiff,
   // Security & validation functions
   validatePath,
+  validateWritePath,
   setAllowedDirectories,
+  setReadOnlyDirectories,
   // File operations
   getFileStats,
   readFileContent,
@@ -38,6 +40,7 @@ describe('Lib Functions', () => {
     vi.restoreAllMocks();
     // Clear allowed directories after tests
     setAllowedDirectories([]);
+    setReadOnlyDirectories([]);
   });
 
   describe('Pure Utility Functions', () => {
@@ -227,6 +230,56 @@ describe('Lib Functions', () => {
           // Restore original process.cwd
           process.cwd = originalCwd;
         }
+      });
+    });
+
+    describe('validateWritePath', () => {
+      const allowedDirs = process.platform === 'win32' ? ['C:\\Users\\test', 'C:\\temp'] : ['/home/user', '/tmp'];
+
+      beforeEach(() => {
+        mockFs.realpath.mockImplementation(async (path: any) => path.toString());
+      });
+
+      it('allows writes to non-read-only directories', async () => {
+        const testPath = process.platform === 'win32' ? 'C:\\Users\\test\\file.txt' : '/home/user/file.txt';
+        const result = await validateWritePath(testPath);
+        expect(result).toBe(testPath);
+      });
+
+      it('blocks writes to read-only directories', async () => {
+        const readOnlyDirs = process.platform === 'win32' ? ['C:\\Users\\test'] : ['/home/user'];
+        setReadOnlyDirectories(readOnlyDirs);
+
+        const testPath = process.platform === 'win32' ? 'C:\\Users\\test\\file.txt' : '/home/user/file.txt';
+        await expect(validateWritePath(testPath))
+          .rejects.toThrow('Access denied - path is within a read-only directory');
+      });
+
+      it('allows writes to read-write dir when also in read-only dir (override)', async () => {
+        // /home/user is read-only, /home/user/project is read-write
+        const readOnlyDirs = process.platform === 'win32' ? ['C:\\Users\\test'] : ['/home/user'];
+        const allDirs = process.platform === 'win32'
+          ? ['C:\\Users\\test', 'C:\\Users\\test\\project']
+          : ['/home/user', '/home/user/project'];
+        setAllowedDirectories(allDirs);
+        setReadOnlyDirectories(readOnlyDirs);
+
+        const testPath = process.platform === 'win32' ? 'C:\\Users\\test\\project\\file.txt' : '/home/user/project/file.txt';
+        const result = await validateWritePath(testPath);
+        expect(result).toBe(testPath);
+      });
+
+      it('still rejects paths outside allowed directories', async () => {
+        const testPath = process.platform === 'win32' ? 'C:\\Windows\\System32\\file.txt' : '/etc/passwd';
+        await expect(validateWritePath(testPath))
+          .rejects.toThrow('Access denied - path outside allowed directories');
+      });
+
+      it('allows writes when no read-only directories are set', async () => {
+        setReadOnlyDirectories([]);
+        const testPath = process.platform === 'win32' ? 'C:\\Users\\test\\file.txt' : '/home/user/file.txt';
+        const result = await validateWritePath(testPath);
+        expect(result).toBe(testPath);
       });
     });
   });

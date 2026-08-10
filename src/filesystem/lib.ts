@@ -10,6 +10,9 @@ import { isPathWithinAllowedDirectories } from './path-validation.js';
 // Global allowed directories - set by the main module
 let allowedDirectories: string[] = [];
 
+// Global read-only directories - subset of allowedDirectories that are read-only
+let readOnlyDirectories: string[] = [];
+
 // Function to set allowed directories from the main module
 export function setAllowedDirectories(directories: string[]): void {
   allowedDirectories = [...directories];
@@ -18,6 +21,16 @@ export function setAllowedDirectories(directories: string[]): void {
 // Function to get current allowed directories
 export function getAllowedDirectories(): string[] {
   return [...allowedDirectories];
+}
+
+// Function to set read-only directories from the main module
+export function setReadOnlyDirectories(directories: string[]): void {
+  readOnlyDirectories = [...directories];
+}
+
+// Function to get current read-only directories
+export function getReadOnlyDirectories(): string[] {
+  return [...readOnlyDirectories];
 }
 
 // Type definitions
@@ -95,7 +108,53 @@ function resolveRelativePathAgainstAllowedDirectories(relativePath: string): str
   return path.resolve(allowedDirectories[0], relativePath);
 }
 
+/**
+ * Checks if a resolved path is within a read-only directory.
+ * A path is considered read-only if it falls within a read-only directory
+ * AND does NOT also fall within a read-write (non-read-only) allowed directory.
+ */
+function isPathReadOnly(resolvedPath: string): boolean {
+  if (readOnlyDirectories.length === 0) {
+    return false;
+  }
+
+  // Check if path is within any read-only directory
+  const isInReadOnlyDir = isPathWithinAllowedDirectories(resolvedPath, readOnlyDirectories);
+  if (!isInReadOnlyDir) {
+    return false;
+  }
+
+  // Path is in a read-only dir, but check if it's also in a read-write dir
+  // Read-write directories are allowedDirectories minus readOnlyDirectories
+  const readWriteDirectories = allowedDirectories.filter(
+    dir => !readOnlyDirectories.includes(dir)
+  );
+
+  // If path is also within a read-write directory, it's not read-only
+  if (readWriteDirectories.length > 0 && isPathWithinAllowedDirectories(resolvedPath, readWriteDirectories)) {
+    return false;
+  }
+
+  return true;
+}
+
 // Security & Validation Functions
+
+/**
+ * Validates that a path is allowed for write operations.
+ * First performs standard path validation, then checks if the path
+ * is within a read-only directory.
+ */
+export async function validateWritePath(requestedPath: string): Promise<string> {
+  const resolvedPath = await validatePath(requestedPath);
+
+  if (isPathReadOnly(resolvedPath)) {
+    throw new Error(`Access denied - path is within a read-only directory: ${resolvedPath}`);
+  }
+
+  return resolvedPath;
+}
+
 export async function validatePath(requestedPath: string): Promise<string> {
   const expandedPath = expandHome(requestedPath);
   const absolute = path.isAbsolute(expandedPath)

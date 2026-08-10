@@ -97,4 +97,20 @@ describe('Startup Directory Validation', () => {
     // Should still start with the valid directory
     expect(result.stderr).toContain('Secure MCP Filesystem Server running on stdio');
   });
+
+  it('should accept :ro suffix on directory arguments', async () => {
+    const result = await spawnServer([`${accessibleDir}:ro`]);
+
+    // Should start successfully with the read-only directory
+    expect(result.stderr).toContain('Secure MCP Filesystem Server running on stdio');
+    expect(result.stderr).not.toContain('Error:');
+  });
+
+  it('should accept mix of read-write and read-only directories', async () => {
+    const result = await spawnServer([accessibleDir, `${accessibleDir2}:ro`]);
+
+    // Should start successfully
+    expect(result.stderr).toContain('Secure MCP Filesystem Server running on stdio');
+    expect(result.stderr).not.toContain('Error:');
+  });
 });
